@@ -23,6 +23,8 @@ tools:
 | 增量处理 | 滚动后只处理新卡片，旧卡片保持原位 |
 | 刷新重置 | 页面刷新后清空容器重新处理 |
 | 关键词高亮 | 置顶关键词在卡片中高亮显示 |
+| 预加载正文 | 卡片进入视口时异步获取详情页正文 |
+| 预加载后更新 | 预加载完成后重新评估卡片，更新屏蔽/置顶状态 |
 
 ## 测试流程
 
@@ -215,6 +217,37 @@ var cards2 = [{ id: '2', text: '北京旅游' }];
 var result = simulateFilter(cards2, [], [], ['上海'], processedCards);
 // 预期：重新处理所有卡片
 assert(Object.keys(processedCards).length === 1);
+```
+
+#### 3.7 预加载正文
+
+```javascript
+// 模拟预加载缓存
+var prefetchCache = {
+    'note-1': { title: '上海美食', desc: '今天去了上海的一家餐厅，味道不错' }
+};
+
+// 卡片标题没有关键词，但正文有
+var cards = [{ id: '1', text: '美食推荐' }];
+var prefetchedText = prefetchCache['note-1'].title + ' ' + prefetchCache['note-1'].desc;
+var fullText = cards[0].text + ' ' + prefetchedText;
+
+// 预期：合并后的文本包含"上海"，应该被置顶
+assert(hit(fullText, ['上海']));
+```
+
+#### 3.8 预加载后更新
+
+```javascript
+// 首次处理时，卡片状态为 pending
+var processedCards = { 'note-1': 'pending' };
+var prefetchCache = {};
+
+// 预加载完成后，缓存更新
+prefetchCache['note-1'] = { title: '175身高穿搭', desc: '欢迎咨询' };
+
+// 重新过滤时，检测到 pending + hasPrefetched，应该重新评估
+// 预期：命中屏蔽词 175，应该被隐藏
 ```
 
 ### 4. 运行测试

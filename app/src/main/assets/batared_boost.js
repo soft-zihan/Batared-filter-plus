@@ -377,7 +377,125 @@
     /* Feed 容器：直接移动原始卡片 + CSS columns 布局，避免克隆丢失事件 */
     var bataredFeedContainer = null;
     var bataredOriginalContainer = null;
-    var bataredProcessedCards = {};
+    var bataredProcessedCards = {};  // cardKey -> 'pending' | 'done'
+
+    /* 预加载：异步获取详情页正文，用于更准确的关键词匹配 */
+    var bataredPrefetchCache = {};  // noteId -> { title, desc, timestamp }
+    var bataredPrefetchQueue = [];  // 待预加载的卡片队列
+    var bataredPrefetchRunning = false;
+    var bataredPrefetchLastTime = 0;
+    var bataredPrefetchInterval = 500;  // 请求间隔（毫秒）
+
+    function getCardPrefetchUrl(card) {
+        // 从卡片中获取带 xsec_token 的链接
+        var link = card.querySelector('a.cover[href*="xsec_token"], a[href*="xsec_token"]');
+        if (link && link.href) {
+            return link.href;
+        }
+        // 备用：从 data-note-id 构造链接（没有 token 可能会被拦截）
+        var noteId = card.getAttribute('data-note-id');
+        if (noteId) {
+            return '/explore/' + noteId;
+        }
+        return null;
+    }
+
+    function prefetchNoteContent(card) {
+        var noteId = card.getAttribute('data-note-id') || getCardId(card);
+        if (!noteId || bataredPrefetchCache[noteId]) {
+            return;  // 已缓存或无 ID
+        }
+
+        var url = getCardPrefetchUrl(card);
+        if (!url) {
+            return;
+        }
+
+        // 加入队列
+        bataredPrefetchQueue.push({ noteId: noteId, url: url });
+        processPrefetchQueue();
+    }
+
+    function processPrefetchQueue() {
+        if (bataredPrefetchRunning || bataredPrefetchQueue.length === 0) {
+            return;
+        }
+
+        var now = Date.now();
+        if (now - bataredPrefetchLastTime < bataredPrefetchInterval) {
+            // 等待间隔时间
+            setTimeout(processPrefetchQueue, bataredPrefetchInterval - (now - bataredPrefetchLastTime));
+            return;
+        }
+
+        bataredPrefetchRunning = true;
+        var item = bataredPrefetchQueue.shift();
+
+        fetch(item.url, {
+            method: 'GET',
+            credentials: 'include'
+        }).then(function(r) {
+            return r.text();
+        }).then(function(html) {
+            // 从 meta description 提取正文
+            var descMatch = html.match(/<meta[^>]*name="description"[^>]*content="([^"]+)"/);
+            var titleMatch = html.match(/<meta[^>]*property="og:title"[^>]*content="([^"]+)"/);
+
+            bataredPrefetchCache[item.noteId] = {
+                title: titleMatch ? titleMatch[1].replace(/ - 小红书$/, '') : '',
+                desc: descMatch ? descMatch[1] : '',
+                timestamp: Date.now()
+            };
+
+            log('prefetched: ' + item.noteId + ' -> ' + bataredPrefetchCache[item.noteId].desc.slice(0, 50));
+
+            // 预加载完成，触发重新过滤
+            scheduleFilter();
+        }).catch(function(e) {
+            log('prefetch error: ' + e.message);
+        }).finally(function() {
+            bataredPrefetchRunning = false;
+            bataredPrefetchLastTime = Date.now();
+            // 继续处理队列
+            if (bataredPrefetchQueue.length > 0) {
+                setTimeout(processPrefetchQueue, bataredPrefetchInterval);
+            }
+        });
+    }
+
+    function getPrefetchedText(noteId) {
+        var cached = bataredPrefetchCache[noteId];
+        if (!cached) {
+            return '';
+        }
+        return cached.title + ' ' + cached.desc;
+    }
+
+    // IntersectionObserver 监听卡片进入视口时预加载
+    var bataredPrefetchObserver = null;
+
+    function setupPrefetchObserver() {
+        if (bataredPrefetchObserver || typeof IntersectionObserver === 'undefined') {
+            return;
+        }
+
+        bataredPrefetchObserver = new IntersectionObserver(function(entries) {
+            for (var i = 0; i < entries.length; i++) {
+                if (entries[i].isIntersecting) {
+                    prefetchNoteContent(entries[i].target);
+                }
+            }
+        }, {
+            rootMargin: '200px'  // 提前 200px 开始预加载
+        });
+    }
+
+    function observeCardForPrefetch(card) {
+        setupPrefetchObserver();
+        if (bataredPrefetchObserver) {
+            bataredPrefetchObserver.observe(card);
+        }
+    }
 
     function stripMasonryStyle(el) {
         el.style.setProperty('position', 'relative', 'important');
@@ -453,19 +571,77 @@
         for (var i = 0; i < allCards.length; i++) {
             var card = allCards[i];
             var cardKey = getCardId(card) || ('idx-' + i);
+            var status = bataredProcessedCards[cardKey];
 
-            // 已处理的卡片跳过
-            if (bataredProcessedCards[cardKey]) {
+            // 已完成的卡片跳过
+            if (status === 'done') {
                 continue;
             }
 
             var text = txt(card);
+
+            // 合并预加载的详情页内容
+            var prefetchedText = getPrefetchedText(cardKey);
+            var hasPrefetched = !!prefetchedText;
+            if (prefetchedText) {
+                text = text + ' ' + prefetchedText;
+            }
+
             if (!text) {
                 continue;
             }
 
-            // 标记为已处理
-            bataredProcessedCards[cardKey] = true;
+            // 如果之前是 pending 且预加载还没完成，跳过等待
+            if (status === 'pending' && !hasPrefetched) {
+                continue;
+            }
+
+            // 如果是 pending 且预加载完成，需要更新已添加的卡片
+            var needsUpdate = status === 'pending' && hasPrefetched;
+
+            // 标记状态
+            bataredProcessedCards[cardKey] = hasPrefetched ? 'done' : 'pending';
+
+            // 开始预加载该卡片
+            observeCardForPrefetch(card);
+
+            // 如果需要更新已添加的卡片
+            if (needsUpdate) {
+                // 检查是否应该被屏蔽
+                var shouldBlock = hit(text, kw) || hit(text, au) || isAdCard(card, text);
+                if (shouldBlock) {
+                    var whitelisted = wl.length > 0 && hit(text, wl);
+                    if (!whitelisted) {
+                        card.style.setProperty('display', 'none', 'important');
+                        continue;
+                    }
+                }
+
+                // 检查是否应该被置顶
+                var pinCount = 0;
+                if (pw.length) {
+                    pinCount += hitCount(text, pw);
+                }
+                if (pip.length) {
+                    var ipText = extractIP(card);
+                    for (var j = 0; j < pip.length; j++) {
+                        if (ipText.indexOf(pip[j]) >= 0) {
+                            pinCount += 1;
+                        }
+                    }
+                }
+
+                if (pinCount > 0 && !card.classList.contains('batared-pinned-card')) {
+                    // 需要置顶：添加样式并移动到顶部
+                    stripMasonryStyle(card);
+                    card.classList.add('batared-pinned-card');
+                    if (pw.length) {
+                        highlightPinKeywords(card, pw);
+                    }
+                    container.insertBefore(card, container.firstChild);
+                }
+                continue;
+            }
 
             // 评估是否屏蔽
             var blocked = hit(text, kw) || hit(text, au) || isAdCard(card, text);

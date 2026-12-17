@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Feed Filter Test</title>
+    <style>
+        body { font-family: monospace; padding: 20px; }
+        .test-result { margin: 10px 0; padding: 10px; border-radius: 4px; }
+        .pass { background: #d4edda; color: #155724; }
+        .fail { background: #f8d7da; color: #721c24; }
+        #feed-container { column-count: 2; column-gap: 10px; }
+        .card { border: 1px solid #ccc; margin-bottom: 10px; padding: 10px; break-inside: avoid; }
+        .pinned { border: 2px solid #ff2e4d; background: rgba(255,46,77,0.05); }
+        .blocked { display: none; }
+        button { margin: 5px; padding: 10px 20px; }
+    </style>
+</head>
+<body>
+    <h1>Feed Filter Test</h1>
+    <div id="controls">
+        <button onclick="runTests()">Run Tests</button>
+        <button onclick="simulateRefresh()">Simulate Refresh</button>
+        <button onclick="resetFeed()">Reset</button>
+    </div>
+    <div id="results"></div>
+    <hr>
+    <h2>Feed</h2>
+    <div id="original-container">
+        <!-- Cards will be inserted here -->
+    </div>
+    <div id="batared-feed-container" style="display:none;"></div>
+
+    <script>
+    // Simulated batared_boost.js filter logic
+    var bataredFeedContainer = null;
+    var bataredOriginalContainer = null;
+    var bataredProcessedCards = {};
+    var bataredOriginalCardIds = null;
+
+    function txt(node) {
+        return node ? node.textContent.replace(/\s+/g, ' ').trim() : '';
+    }
+
+    function getCardId(card) {
+        var id = card.getAttribute('data-card-id');
+        return id ? 'note-' + id : null;
+    }
+
+    function collectFeedCards() {
+        var cards = bataredOriginalContainer.querySelectorAll('.card');
+        var filtered = [];
+        for (var i = 0; i < cards.length; i++) {
+            if (bataredFeedContainer && bataredFeedContainer.contains(cards[i])) {
+                continue;
+            }
+            filtered.push(cards[i]);
+        }
+        return filtered;
+    }
+
+    function hit(text, keywords) {
+        if (!text || !keywords.length) return false;
+        var lower = text.toLowerCase();
+        for (var i = 0; i < keywords.length; i++) {
+            if (lower.indexOf(keywords[i]) >= 0) return true;
+        }
+        return false;
+    }
+
+    function hitCount(text, keywords) {
+        if (!text || !keywords.length) return 0;
+        var lower = text.toLowerCase();
+        var count = 0;
+        for (var i = 0; i < keywords.length; i++) {
+            if (lower.indexOf(keywords[i]) >= 0) count++;
+        }
+        return count;
+    }
+
+    function stripMasonryStyle(el) {
+        el.style.position = 'relative';
+        el.style.marginBottom = '10px';
+        el.style.width = '100%';
+    }
+
+    function getOrCreateFeedContainer() {
+        var cards = collectFeedCards();
+        if (!cards.length) return null;
+
+        var originalParent = cards[0].parentNode;
+        if (!originalParent) return null;
+
+        // 检测刷新：用原始卡片的 ID 列表来判断
+        var currentCardIds = Array.from(originalParent.querySelectorAll('.card'))
+            .map(function(c) { return c.getAttribute('data-card-id'); })
+            .join(',');
+        
+        if (bataredOriginalCardIds !== null && currentCardIds !== bataredOriginalCardIds) {
+            // 真正的刷新发生了
+            console.log('Refresh detected:', bataredOriginalCardIds, '->', currentCardIds);
+            if (bataredFeedContainer) {
+                bataredFeedContainer.innerHTML = '';
+            }
+            bataredProcessedCards = {};
+        }
+        bataredOriginalCardIds = currentCardIds;
+
+        if (bataredFeedContainer && bataredFeedContainer.parentNode) {
+            originalParent.style.display = 'none';
+            return bataredFeedContainer;
+        }
+
+        var container = document.getElementById('batared-feed-container');
+        container.style.display = '';
+        container.style.cssText = 'column-count:2;column-gap:10px;width:100%;padding:10px;';
+
+        originalParent.style.display = 'none';
+        originalParent.parentNode.insertBefore(container, originalParent);
+
+        bataredFeedContainer = container;
+        bataredOriginalContainer = originalParent;
+        return bataredFeedContainer;
+    }
+
+    function filterFeeds(blockKeywords, pinKeywords) {
+        var container = getOrCreateFeedContainer();
+        if (!container) return;
+
+        var allCards = collectFeedCards();
+        var newPinItems = [];
+        var newNormalItems = [];
+
+        for (var i = 0; i < allCards.length; i++) {
+            var card = allCards[i];
+            var cardKey = getCardId(card) || ('idx-' + i);
+
+            if (bataredProcessedCards[cardKey]) continue;
+
+            var text = txt(card);
+            if (!text) continue;
+
+            bataredProcessedCards[cardKey] = true;
+
+            var blocked = hit(text, blockKeywords);
+            if (blocked) {
+                card.classList.add('blocked');
+                // 被屏蔽的卡片也要移到容器里
+                container.appendChild(card);
+                continue;
+            }
+
+            stripMasonryStyle(card);
+
+            var count = hitCount(text, pinKeywords);
+            if (count > 0) {
+                card.classList.add('pinned');
+                newPinItems.push({ card: card, count: count });
+            } else {
+                newNormalItems.push(card);
+            }
+        }
+
+        newPinItems.sort(function (a, b) { return b.count - a.count; });
+        var firstChild = container.firstChild;
+        for (var p = 0; p < newPinItems.length; p++) {
+            container.insertBefore(newPinItems[p].card, firstChild);
+        }
+        for (var n = 0; n < newNormalItems.length; n++) {
+            container.appendChild(newNormalItems[n]);
+        }
+    }
+
+    // Test data
+    var testCards = [
+        { id: '1', text: '上海美食推荐' },
+        { id: '2', text: '北京旅游攻略' },
+        { id: '3', text: '上海不卡颜值高' },
+        { id: '4', text: '广州美食探店' },
+        { id: '5', text: '上海闵行生活' },
+        { id: '6', text: '175身高穿搭' },
+        { id: '7', text: '深圳科技资讯' },
+    ];
+
+    function createCard(data) {
+        var div = document.createElement('div');
+        div.className = 'card';
+        div.setAttribute('data-card-id', data.id);
+        div.textContent = data.text;
+        return div;
+    }
+
+    function resetFeed() {
+        bataredFeedContainer = null;
+        bataredOriginalContainer = null;
+        bataredProcessedCards = {};
+        bataredOriginalCardIds = null;
+        
+        var original = document.getElementById('original-container');
+        original.innerHTML = '';
+        original.style.display = '';
+        
+        var batared = document.getElementById('batared-feed-container');
+        batared.innerHTML = '';
+        batared.style.display = 'none';
+        
+        testCards.forEach(function(data) {
+            original.appendChild(createCard(data));
+        });
+        
+        document.getElementById('results').innerHTML = '';
+    }
+
+    function simulateRefresh() {
+        // Simulate refresh: replace cards with new ones
+        var original = document.getElementById('original-container');
+        original.innerHTML = '';
+        
+        var newCards = [
+            { id: '8', text: '上海新天地打卡' },
+            { id: '9', text: '成都美食' },
+            { id: '10', text: '上海不卡小姐姐' },
+        ];
+        newCards.forEach(function(data) {
+            original.appendChild(createCard(data));
+        });
+        
+        // Reset batared state to simulate fresh start
+        bataredFeedContainer = null;
+        bataredOriginalContainer = null;
+        bataredProcessedCards = {};
+        bataredOriginalCardIds = null;
+    }
+
+    function runTests() {
+        resetFeed();
+        var results = [];
+        
+        // Test 1: Block keywords
+        filterFeeds(['175'], ['上海']);
+        
+        var container = document.getElementById('batared-feed-container');
+        var visibleCards = container.querySelectorAll('.card:not(.blocked)');
+        var pinnedCards = container.querySelectorAll('.pinned');
+        var blockedCards = container.querySelectorAll('.blocked');
+        
+        // Check: 175 card should be blocked
+        results.push({
+            name: 'Block keyword "175"',
+            pass: blockedCards.length === 1 && txt(blockedCards[0]).indexOf('175') >= 0
+        });
+        
+        // Check: 上海 cards should be pinned
+        results.push({
+            name: 'Pin keyword "上海" - count',
+            pass: pinnedCards.length === 3
+        });
+        
+        // Check: pinned cards should be at the top
+        var firstThree = Array.from(container.querySelectorAll('.card:not(.blocked)')).slice(0, 3);
+        var allPinnedFirst = firstThree.every(function(c) { return c.classList.contains('pinned'); });
+        results.push({
+            name: 'Pinned cards at top',
+            pass: allPinnedFirst
+        });
+        
+        // Test 2: Refresh
+        simulateRefresh();
+        filterFeeds(['175'], ['上海']);
+        
+        var afterRefresh = document.getElementById('batared-feed-container');
+        var newPinned = afterRefresh.querySelectorAll('.pinned');
+        results.push({
+            name: 'After refresh - new cards pinned',
+            pass: newPinned.length === 2
+        });
+        
+        // Display results
+        var html = '';
+        var allPass = true;
+        results.forEach(function(r) {
+            var cls = r.pass ? 'pass' : 'fail';
+            if (!r.pass) allPass = false;
+            html += '<div class="test-result ' + cls + '">' + r.name + ': ' + (r.pass ? 'PASS' : 'FAIL') + '</div>';
+        });
+        html += '<div class="test-result ' + (allPass ? 'pass' : 'fail') + '"><strong>Overall: ' + (allPass ? 'ALL PASS' : 'SOME FAILED') + '</strong></div>';
+        document.getElementById('results').innerHTML = html;
+    }
+
+    // Initialize
+    resetFeed();
+    </script>
+</body>
+</html>
