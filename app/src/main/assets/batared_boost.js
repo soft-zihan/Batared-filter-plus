@@ -378,7 +378,6 @@
     var bataredFeedContainer = null;
     var bataredOriginalContainer = null;
     var bataredProcessedCards = {};
-    var bataredOriginalFirstChild = null;
 
     function stripMasonryStyle(el) {
         el.style.setProperty('position', 'relative', 'important');
@@ -401,18 +400,7 @@
             return null;
         }
 
-        // 检测刷新：原始容器第一个子元素变化时清空容器
-        var currentFirstChild = originalParent.firstElementChild;
-        if (currentFirstChild !== bataredOriginalFirstChild) {
-            bataredOriginalFirstChild = currentFirstChild;
-            // 清空旧容器
-            if (bataredFeedContainer) {
-                bataredFeedContainer.innerHTML = '';
-            }
-            bataredProcessedCards = {};
-        }
-
-        // 检查是否需要重建
+        // 检查是否需要重建：原始容器引用变化时重建（页面刷新）
         if (bataredFeedContainer && bataredFeedContainer.parentNode && bataredOriginalContainer === originalParent) {
             originalParent.style.setProperty('display', 'none', 'important');
             return bataredFeedContainer;
@@ -424,6 +412,12 @@
             container = document.createElement('div');
             container.id = 'batared-feed-container';
             container.style.cssText = 'column-count:2;column-gap:10px;width:100%;padding:10px;box-sizing:border-box;';
+        }
+
+        // 页面刷新时清空容器
+        if (bataredOriginalContainer !== originalParent) {
+            container.innerHTML = '';
+            bataredProcessedCards = {};
         }
 
         originalParent.style.setProperty('display', 'none', 'important');
@@ -479,6 +473,7 @@
                 var whitelisted = wl.length > 0 && hit(text, wl);
                 if (!whitelisted) {
                     card.style.setProperty('display', 'none', 'important');
+                    container.appendChild(card);
                     continue;
                 }
             }
