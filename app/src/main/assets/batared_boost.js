@@ -280,20 +280,6 @@
         return false;
     }
 
-    function hitCount(text, list) {
-        if (!text || !list.length) {
-            return 0;
-        }
-        var lower = text.toLowerCase();
-        var count = 0;
-        for (var i = 0; i < list.length; i++) {
-            if (lower.indexOf(list[i]) >= 0) {
-                count++;
-            }
-        }
-        return count;
-    }
-
     function isAdCard(card, text) {
         if (!cfg.filterAds) {
             return false;
@@ -618,20 +604,18 @@
                 }
 
                 // 检查是否应该被置顶
-                var pinCount = 0;
-                if (pw.length) {
-                    pinCount += hitCount(text, pw);
+                var shouldPinNow = false;
+                if (pw.length && hit(text, pw)) {
+                    shouldPinNow = true;
                 }
                 if (pip.length) {
                     var ipText = extractIP(card);
-                    for (var j = 0; j < pip.length; j++) {
-                        if (ipText.indexOf(pip[j]) >= 0) {
-                            pinCount += 1;
-                        }
+                    if (hit(ipText, pip)) {
+                        shouldPinNow = true;
                     }
                 }
 
-                if (pinCount > 0 && !card.classList.contains('batared-pinned-card')) {
+                if (shouldPinNow && !card.classList.contains('batared-pinned-card')) {
                     // 需要置顶：添加样式并移动到顶部
                     stripMasonryStyle(card);
                     card.classList.add('batared-pinned-card');
@@ -655,38 +639,35 @@
             }
 
             // 评估置顶
-            var count = 0;
-            if (pw.length) {
-                count += hitCount(text, pw);
+            var shouldPin = false;
+            if (pw.length && hit(text, pw)) {
+                shouldPin = true;
             }
             if (pip.length) {
                 var ipText = extractIP(card);
-                for (var j = 0; j < pip.length; j++) {
-                    if (ipText.indexOf(pip[j]) >= 0) {
-                        count += 1;
-                    }
+                if (hit(ipText, pip)) {
+                    shouldPin = true;
                 }
             }
 
             // 移除 masonry 样式
             stripMasonryStyle(card);
 
-            if (count > 0) {
+            if (shouldPin) {
                 card.classList.add('batared-pinned-card');
                 if (pw.length) {
                     highlightPinKeywords(card, pw);
                 }
-                newPinItems.push({ card: card, count: count });
+                newPinItems.push(card);
             } else {
                 newNormalItems.push(card);
             }
         }
 
-        // 插入新卡片：置顶的在前，普通的在后
-        newPinItems.sort(function (a, b) { return b.count - a.count; });
+        // 插入新卡片：置顶的在前，普通的在后（不排序）
         var firstChild = container.firstChild;
         for (var p = 0; p < newPinItems.length; p++) {
-            container.insertBefore(newPinItems[p].card, firstChild);
+            container.insertBefore(newPinItems[p], firstChild);
         }
         for (var n = 0; n < newNormalItems.length; n++) {
             container.appendChild(newNormalItems[n]);
