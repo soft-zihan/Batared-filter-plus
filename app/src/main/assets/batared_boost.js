@@ -387,8 +387,8 @@
     }
 
     function prefetchNoteContent(card) {
-        var noteId = card.getAttribute('data-note-id') || getCardId(card);
-        if (!noteId || bataredPrefetchCache[noteId]) {
+        var cardKey = getCardId(card);
+        if (!cardKey || bataredPrefetchCache[cardKey]) {
             return;  // 已缓存或无 ID
         }
 
@@ -398,7 +398,7 @@
         }
 
         // 加入队列
-        bataredPrefetchQueue.push({ noteId: noteId, url: url });
+        bataredPrefetchQueue.push({ cardKey: cardKey, url: url });
         processPrefetchQueue();
     }
 
@@ -427,13 +427,13 @@
             var descMatch = html.match(/<meta[^>]*name="description"[^>]*content="([^"]+)"/);
             var titleMatch = html.match(/<meta[^>]*property="og:title"[^>]*content="([^"]+)"/);
 
-            bataredPrefetchCache[item.noteId] = {
+            bataredPrefetchCache[item.cardKey] = {
                 title: titleMatch ? titleMatch[1].replace(/ - 小红书$/, '') : '',
                 desc: descMatch ? descMatch[1] : '',
                 timestamp: Date.now()
             };
 
-            log('prefetched: ' + item.noteId + ' -> ' + bataredPrefetchCache[item.noteId].desc.slice(0, 50));
+            log('prefetched: ' + item.cardKey + ' -> ' + bataredPrefetchCache[item.cardKey].desc.slice(0, 50));
 
             // 预加载完成，触发重新过滤
             scheduleFilter();
