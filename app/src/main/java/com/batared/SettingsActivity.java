@@ -2358,6 +2358,30 @@
                     return countTokens(value) + " 个词";
                 }
 
+                private String whitelistSummary() {
+                    String value = AppSettings.getFilterWhitelist(this);
+                    if (value.trim().isEmpty()) {
+                        return "未设置";
+                    }
+                    return countTokens(value) + " 个词";
+                }
+
+                private String pinSummary() {
+                    String value = AppSettings.getFilterPinKeywords(this);
+                    if (value.trim().isEmpty()) {
+                        return "未设置";
+                    }
+                    return countTokens(value) + " 个词";
+                }
+
+                private String pinIPSummary() {
+                    String value = AppSettings.getFilterPinIPs(this);
+                    if (value.trim().isEmpty()) {
+                        return "未设置";
+                    }
+                    return countTokens(value) + " 个";
+                }
+
                 private String authorSummary() {
                     String value = AppSettings.getFilterAuthors(this);
                     if (value.trim().isEmpty()) {
@@ -2614,6 +2638,48 @@
                                     AppSettings.setFilterKeywords(SettingsActivity.this, text);
                                     toast(countTokens(text) == 0 ? "已清空屏蔽词"
                                             : "已保存 " + countTokens(text) + " 个屏蔽词");
+                                    rebuildPage();
+                                }
+                            });
+                }
+
+                private void showWhitelistDialog() {
+                    showInputDialog("关键词白名单",
+                            "一行一个，或用逗号分隔。命中屏蔽词但同时命中白名单的帖子不会被屏蔽",
+                            AppSettings.getFilterWhitelist(this), new OnTextPicked() {
+                                @Override
+                                public void onPick(String text) {
+                                    AppSettings.setFilterWhitelist(SettingsActivity.this, text);
+                                    toast(countTokens(text) == 0 ? "已清空白名单"
+                                            : "已保存 " + countTokens(text) + " 个白名单词");
+                                    rebuildPage();
+                                }
+                            });
+                }
+
+                private void showPinDialog() {
+                    showInputDialog("置顶关键词",
+                            "一行一个，或用逗号分隔。帖子标题或正文命中置顶关键词时置于刷新顶部，命中越多关键词排越前",
+                            AppSettings.getFilterPinKeywords(this), new OnTextPicked() {
+                                @Override
+                                public void onPick(String text) {
+                                    AppSettings.setFilterPinKeywords(SettingsActivity.this, text);
+                                    toast(countTokens(text) == 0 ? "已清空置顶词"
+                                            : "已保存 " + countTokens(text) + " 个置顶词");
+                                    rebuildPage();
+                                }
+                            });
+                }
+
+                private void showPinIPDialog() {
+                    showInputDialog("置顶 IP",
+                            "一行一个，或用逗号分隔。帖子 IP 属地命中时置于刷新顶部",
+                            AppSettings.getFilterPinIPs(this), new OnTextPicked() {
+                                @Override
+                                public void onPick(String text) {
+                                    AppSettings.setFilterPinIPs(SettingsActivity.this, text);
+                                    toast(countTokens(text) == 0 ? "已清空置顶 IP"
+                                            : "已保存 " + countTokens(text) + " 个置顶 IP");
                                     rebuildPage();
                                 }
                             });
@@ -3110,13 +3176,34 @@
                     card.addView(row, new LinearLayout.LayoutParams(-1, -2));
                 }
 
-                /* 内容过滤：三项共用一行，摘要写当前设了几个词 / 几位博主 */
+                /* 内容过滤：摘要写当前设了几个词 / 几位博主 */
                 private String filterSummary() {
                     StringBuilder builder = new StringBuilder();
                     int words = countTokens(AppSettings.getFilterKeywords(this));
+                    int whitelist = countTokens(AppSettings.getFilterWhitelist(this));
+                    int pin = countTokens(AppSettings.getFilterPinKeywords(this));
+                    int pinIP = countTokens(AppSettings.getFilterPinIPs(this));
                     int authors = countTokens(AppSettings.getFilterAuthors(this));
                     if (words > 0) {
-                        builder.append("关键词 ").append(words).append(" 个");
+                        builder.append("屏蔽 ").append(words).append(" 个");
+                    }
+                    if (whitelist > 0) {
+                        if (builder.length() > 0) {
+                            builder.append(" · ");
+                        }
+                        builder.append("白名单 ").append(whitelist).append(" 个");
+                    }
+                    if (pin > 0) {
+                        if (builder.length() > 0) {
+                            builder.append(" · ");
+                        }
+                        builder.append("置顶 ").append(pin).append(" 个");
+                    }
+                    if (pinIP > 0) {
+                        if (builder.length() > 0) {
+                            builder.append(" · ");
+                        }
+                        builder.append("置顶IP ").append(pinIP).append(" 个");
                     }
                     if (authors > 0) {
                         if (builder.length() > 0) {
@@ -3181,6 +3268,30 @@
                                 public void onClick(View view) {
                                     dialog.dismiss();
                                     SettingsActivity.this.showKeywordDialog();
+                                }
+                            });
+                    addInfoRow(rows, "关键词白名单",
+                            whitelistSummary(), true, new View.OnClickListener() {
+                                @Override
+                                public void onClick(View view) {
+                                    dialog.dismiss();
+                                    SettingsActivity.this.showWhitelistDialog();
+                                }
+                            });
+                    addInfoRow(rows, "置顶关键词",
+                            pinSummary(), true, new View.OnClickListener() {
+                                @Override
+                                public void onClick(View view) {
+                                    dialog.dismiss();
+                                    SettingsActivity.this.showPinDialog();
+                                }
+                            });
+                    addInfoRow(rows, "置顶 IP",
+                            pinIPSummary(), true, new View.OnClickListener() {
+                                @Override
+                                public void onClick(View view) {
+                                    dialog.dismiss();
+                                    SettingsActivity.this.showPinIPDialog();
                                 }
                             });
                     addInfoRow(rows, "屏蔽博主", authorSummary(), true,

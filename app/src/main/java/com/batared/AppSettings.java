@@ -293,6 +293,9 @@
                 public static final String KEY_CLEAN_READING = "clean_reading_v1";
                 /* 内容过滤 */
                 public static final String KEY_FILTER_KEYWORDS = "filter_keywords_v1";
+                public static final String KEY_FILTER_WHITELIST = "filter_whitelist_v1";
+                public static final String KEY_FILTER_PIN = "filter_pin_v1";
+                public static final String KEY_FILTER_PIN_IP = "filter_pin_ip_v1";
                 public static final String KEY_FILTER_AUTHORS = "filter_authors_v1";
                 public static final String KEY_FILTER_ADS = "filter_ads_v1";
                 /* 界面 */
@@ -314,6 +317,33 @@
 
                 public static void setFilterKeywords(Context context, String value) {
                     preferences(context).edit().putString(KEY_FILTER_KEYWORDS, value == null ? "" : value).apply();
+                }
+
+                public static String getFilterWhitelist(Context context) {
+                    String value = preferences(context).getString(KEY_FILTER_WHITELIST, "");
+                    return value == null ? "" : value;
+                }
+
+                public static void setFilterWhitelist(Context context, String value) {
+                    preferences(context).edit().putString(KEY_FILTER_WHITELIST, value == null ? "" : value).apply();
+                }
+
+                public static String getFilterPinKeywords(Context context) {
+                    String value = preferences(context).getString(KEY_FILTER_PIN, "");
+                    return value == null ? "" : value;
+                }
+
+                public static void setFilterPinKeywords(Context context, String value) {
+                    preferences(context).edit().putString(KEY_FILTER_PIN, value == null ? "" : value).apply();
+                }
+
+                public static String getFilterPinIPs(Context context) {
+                    String value = preferences(context).getString(KEY_FILTER_PIN_IP, "");
+                    return value == null ? "" : value;
+                }
+
+                public static void setFilterPinIPs(Context context, String value) {
+                    preferences(context).edit().putString(KEY_FILTER_PIN_IP, value == null ? "" : value).apply();
                 }
 
                 public static String getFilterAuthors(Context context) {

@@ -1,9 +1,9 @@
 /*
- * Batared Boost (2.1.9)
+ * Batared Boost (2.1.10)
  *
  * 页面级增强，全部在网页里完成，原生只负责落盘、剪贴板与弹窗：
  *   1. 纯净阅读：剥掉评论 / 推荐 / 底栏，只留正文与图片
- *   2. 关键词 / 博主 / 推广过滤
+ *   2. 关键词 / 博主 / 推广过滤（白名单豁免 + 置顶关键词）
  *   3. 隐藏网页顶栏
  *   4. 评论区：按关键词过滤评论
  *   5. 视频进度条横向拖动改播放进度（桌面 UA 下网页只认鼠标事件，这里补一套）
@@ -14,6 +14,8 @@
  * 2.1.3 删掉：阅读背景 / 视频倍速 / 自动跳过弹窗。
  * 2.1.4 删掉：长按倍速 / 首页布局（单双列）。
  * 2.1.6 删掉：评论倒序 / 展开楼中楼。
+ * 2.1.10：屏蔽改为刷新时直接隐藏（不再点击拦截）；新增白名单关键词（命中时豁免屏蔽）；
+ *         新增置顶关键词（命中的帖子置于刷新顶部，命中越多排越前）。
  */
 (function () {
     if (window.__bataredBoostVersion) {
@@ -23,7 +25,7 @@
         }
         return;
     }
-    window.__bataredBoostVersion = '2.1.9';
+    window.__bataredBoostVersion = '2.1.10';
 
     var cfg = window.__bataredBoostConfig || {};
 
@@ -99,15 +101,82 @@
                 + '.note-scroller [class*="recommend"],#noteContainer [class*="recommend"],'
                 + '[class*="open-app"],[class*="OpenApp"],[class*="login-guide"]'
                 + '{display:none !important;}'
-                + '#noteContainer,#noteContainer .note-content,.note-content'
-                + '{max-width:none !important;}';
+                + '#noteContainer,#noteContainer .note-content,'
+                + '#noteContainer .note-scroller,#noteContainer .note-detail,#noteContainer .note-detail-wrapper,'
+                + '#noteContainer .note-content-wrapper,#noteContainer .note-main-container,'
+                + '#noteContainer > div,#noteContainer .note-scroller > div,'
+                + '#noteContainer [class*="note-container"],#noteContainer [class*="note-content"]'
+                + '{max-width:none !important;width:100% !important;padding-left:0 !important;padding-right:0 !important;margin-left:0 !important;margin-right:0 !important;}';
         }
         if (cfg.hideHeader) {
             css += '#global>.header-container:first-of-type,.header-container,.header-inner'
                 + '{display:none !important;}'
                 + '#global{padding-top:0 !important;margin-top:0 !important;}';
         }
+        /* 置顶卡片样式 */
+        css += '.batared-pinned-card{border:2px solid #ff2e4d !important;border-radius:8px !important;background:rgba(255,46,77,0.05) !important;}';
+        /* 关键词高亮 */
+        css += '.batared-pin-highlight{background:#fff3cd !important;padding:0 2px !important;border-radius:2px !important;}';
+        /* Feed 容器内的卡片宽度强制 */
+        css += '#batared-feed-container > *{width:100% !important;max-width:100% !important;}#batared-feed-container *{max-width:100% !important;}';
         return css;
+    }
+
+    /* 强制笔记详情页图片铺满宽度 */
+    function fixNoteWidth() {
+        if (!isNotePage()) {
+            return;
+        }
+        var container = document.getElementById('noteContainer');
+        if (!container) {
+            return;
+        }
+
+        /* 图片容器铺满 - 排除评论区 */
+        var mediaContainers = container.querySelectorAll('.media-container, .xhs-slider-container, [class*="slider"], [class*="swiper"]');
+        for (var i = 0; i < mediaContainers.length; i++) {
+            var el = mediaContainers[i];
+            if (el.closest('.comment-container, .comments-container, [class*="comment"]')) {
+                continue;
+            }
+            el.style.setProperty('width', '100%', 'important');
+            el.style.setProperty('max-width', 'none', 'important');
+            el.style.setProperty('max-height', 'none', 'important');
+            el.style.setProperty('padding-left', '0', 'important');
+            el.style.setProperty('padding-right', '0', 'important');
+            el.style.setProperty('margin-left', '0', 'important');
+            el.style.setProperty('margin-right', '0', 'important');
+        }
+
+        /* 移除内容区的左右 padding - 排除评论区 */
+        var contentAreas = container.querySelectorAll('.note-content, .interaction-container');
+        for (var k = 0; k < contentAreas.length; k++) {
+            var el = contentAreas[k];
+            if (el.closest('.comment-container, .comments-container, [class*="comment"]')) {
+                continue;
+            }
+            el.style.setProperty('padding-left', '0', 'important');
+            el.style.setProperty('padding-right', '0', 'important');
+            el.style.setProperty('max-width', 'none', 'important');
+            el.style.setProperty('width', '100%', 'important');
+        }
+
+        /* 保护小尺寸图片（表情包）不被拉伸：原始尺寸 < 100px 的视为表情包 */
+        var imgs = container.querySelectorAll('img');
+        for (var m = 0; m < imgs.length; m++) {
+            var img = imgs[m];
+            if (img.getAttribute('data-batared-emoji-protected')) {
+                continue;
+            }
+            var nw = img.naturalWidth || 0;
+            var nh = img.naturalHeight || 0;
+            if (nw > 0 && nw < 100 && nh > 0 && nh < 100) {
+                img.style.setProperty('width', 'auto', 'important');
+                img.style.setProperty('max-width', 'none', 'important');
+                img.style.setProperty('height', 'auto', 'important');
+                img.setAttribute('data-batared-emoji-protected', '1');
+            }
+        }
     }
 
     function applyStyle() {
@@ -166,6 +235,30 @@
         });
     }
 
+    function whitelistWords() {
+        return (cfg.whitelist || '').split(/[,，\n]/).map(function (item) {
+            return item.trim().toLowerCase();
+        }).filter(function (item) {
+            return item.length > 0;
+        });
+    }
+
+    function pinWords() {
+        return (cfg.pinKeywords || '').split(/[,，\n]/).map(function (item) {
+            return item.trim().toLowerCase();
+        }).filter(function (item) {
+            return item.length > 0;
+        });
+    }
+
+    function pinIPs() {
+        return (cfg.pinIPs || '').split(/[,，\n]/).map(function (item) {
+            return item.trim().toLowerCase();
+        }).filter(function (item) {
+            return item.length > 0;
+        });
+    }
+
     function authors() {
         return (cfg.authors || '').split(/[,，\n]/).map(function (item) {
             return item.trim().toLowerCase();
@@ -187,6 +280,20 @@
         return false;
     }
 
+    function hitCount(text, list) {
+        if (!text || !list.length) {
+            return 0;
+        }
+        var lower = text.toLowerCase();
+        var count = 0;
+        for (var i = 0; i < list.length; i++) {
+            if (lower.indexOf(list[i]) >= 0) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     function isAdCard(card, text) {
         if (!cfg.filterAds) {
             return false;
@@ -201,42 +308,316 @@
         }
     }
 
-    function filterFeeds() {
-        if (!cfg.filterOn) {
-            return;
+    function getCardId(card) {
+        var anchor = card.querySelector('a[href*="/explore/"]');
+        if (anchor && anchor.href) {
+            var match = /\/explore\/([0-9a-zA-Z]+)/.exec(anchor.href);
+            if (match) {
+                return 'note-' + match[1];
+            }
         }
-        var kw = words();
-        var au = authors();
-        if (!kw.length && !au.length && !cfg.filterAds) {
-            return;
-        }
+        return null;
+    }
+
+    function collectFeedCards() {
         var cards = qa('section.note-item,.note-item,.note-item-container,.note-card');
-        if (!cards.length) {
-            /* 2.1.1：改版后卡片容器换了名字，用笔记链接反查卡片外壳兜底 */
+        var filtered = [];
+        for (var i = 0; i < cards.length; i++) {
+            // 排除已在 bataredFeedContainer 中的卡片
+            if (bataredFeedContainer && bataredFeedContainer.contains(cards[i])) {
+                continue;
+            }
+            filtered.push(cards[i]);
+        }
+        if (!filtered.length) {
             var anchors = qa('a[href*="/explore/"]');
             var seen = [];
             for (var a = 0; a < anchors.length && seen.length < 200; a++) {
                 var shell = anchors[a].closest('section,li,.note-item,[class*="note"]');
                 if (shell && seen.indexOf(shell) < 0) {
+                    // 排除已在 bataredFeedContainer 中的卡片
+                    if (bataredFeedContainer && bataredFeedContainer.contains(shell)) {
+                        continue;
+                    }
                     seen.push(shell);
-                    cards.push(shell);
+                    filtered.push(shell);
                 }
             }
         }
-        for (var i = 0; i < cards.length; i++) {
-            var card = cards[i];
+        return filtered;
+    }
+
+    /* 异步过滤：延迟执行，等待页面完全渲染后再匹配 */
+    var filterTimer = null;
+
+    function scheduleFilter() {
+        if (filterTimer) {
+            clearTimeout(filterTimer);
+        }
+        filterTimer = setTimeout(function () {
+            filterTimer = null;
+            filterFeeds();
+        }, 500);
+    }
+
+    function extractIP(card) {
+        var ipText = '';
+        var locNodes = card.querySelectorAll('[class*="location"],[class*="Location"],[class*="ip-tag"],[class*="IPTag"],.author-wrapper .ip,.note-item .ip');
+        for (var i = 0; i < locNodes.length; i++) {
+            ipText += ' ' + txt(locNodes[i]);
+        }
+        var fullText = txt(card);
+        var ipMatch = /(?:IP属地[：:·\s]*|IP[：:·\s]*)([\u4e00-\u9fa5]{2,6})/i.exec(fullText);
+        if (ipMatch) {
+            ipText += ' ' + ipMatch[1];
+        }
+        return ipText.toLowerCase();
+    }
+
+    /* Feed 容器：直接移动原始卡片 + CSS columns 布局，避免克隆丢失事件 */
+    var bataredFeedContainer = null;
+    var bataredOriginalContainer = null;
+    var bataredProcessedCards = {};
+    var bataredOriginalFirstChild = null;
+
+    function stripMasonryStyle(el) {
+        el.style.setProperty('position', 'relative', 'important');
+        el.style.removeProperty('transform');
+        el.style.removeProperty('top');
+        el.style.removeProperty('left');
+        el.style.setProperty('break-inside', 'avoid', 'important');
+        el.style.setProperty('margin-bottom', '10px', 'important');
+        el.style.setProperty('width', '100%', 'important');
+    }
+
+    function getOrCreateFeedContainer() {
+        var cards = collectFeedCards();
+        if (!cards.length) {
+            return null;
+        }
+
+        var originalParent = cards[0].parentNode;
+        if (!originalParent) {
+            return null;
+        }
+
+        // 检测刷新：原始容器第一个子元素变化时清空容器
+        var currentFirstChild = originalParent.firstElementChild;
+        if (currentFirstChild !== bataredOriginalFirstChild) {
+            bataredOriginalFirstChild = currentFirstChild;
+            // 清空旧容器
+            if (bataredFeedContainer) {
+                bataredFeedContainer.innerHTML = '';
+            }
+            bataredProcessedCards = {};
+        }
+
+        // 检查是否需要重建
+        if (bataredFeedContainer && bataredFeedContainer.parentNode && bataredOriginalContainer === originalParent) {
+            originalParent.style.setProperty('display', 'none', 'important');
+            return bataredFeedContainer;
+        }
+
+        // 创建或重建容器
+        var container = document.getElementById('batared-feed-container');
+        if (!container) {
+            container = document.createElement('div');
+            container.id = 'batared-feed-container';
+            container.style.cssText = 'column-count:2;column-gap:10px;width:100%;padding:10px;box-sizing:border-box;';
+        }
+
+        originalParent.style.setProperty('display', 'none', 'important');
+        originalParent.parentNode.insertBefore(container, originalParent);
+
+        bataredFeedContainer = container;
+        bataredOriginalContainer = originalParent;
+        return container;
+    }
+
+    function filterFeeds() {
+        if (!cfg.filterOn) {
+            return;
+        }
+        var kw = words();
+        var wl = whitelistWords();
+        var pw = pinWords();
+        var pip = pinIPs();
+        var au = authors();
+        if (!kw.length && !au.length && !cfg.filterAds && !pw.length && !pip.length) {
+            return;
+        }
+
+        var container = getOrCreateFeedContainer();
+        if (!container) {
+            return;
+        }
+
+        var allCards = collectFeedCards();
+        var newPinItems = [];
+        var newNormalItems = [];
+
+        for (var i = 0; i < allCards.length; i++) {
+            var card = allCards[i];
+            var cardKey = getCardId(card) || ('idx-' + i);
+
+            // 已处理的卡片跳过
+            if (bataredProcessedCards[cardKey]) {
+                continue;
+            }
+
             var text = txt(card);
             if (!text) {
                 continue;
             }
-            var hide = hit(text, kw) || hit(text, au) || isAdCard(card, text);
-            if (hide) {
-                card.setAttribute('data-batared-hidden', '1');
-                card.style.setProperty('display', 'none', 'important');
-            } else if (card.getAttribute('data-batared-hidden') === '1') {
-                /* 信息流是复用 DOM 的，卡片换内容后要能恢复显示 */
-                card.removeAttribute('data-batared-hidden');
-                card.style.removeProperty('display');
+
+            // 标记为已处理
+            bataredProcessedCards[cardKey] = true;
+
+            // 评估是否屏蔽
+            var blocked = hit(text, kw) || hit(text, au) || isAdCard(card, text);
+            if (blocked) {
+                var whitelisted = wl.length > 0 && hit(text, wl);
+                if (!whitelisted) {
+                    card.style.setProperty('display', 'none', 'important');
+                    continue;
+                }
+            }
+
+            // 评估置顶
+            var count = 0;
+            if (pw.length) {
+                count += hitCount(text, pw);
+            }
+            if (pip.length) {
+                var ipText = extractIP(card);
+                for (var j = 0; j < pip.length; j++) {
+                    if (ipText.indexOf(pip[j]) >= 0) {
+                        count += 1;
+                    }
+                }
+            }
+
+            // 移除 masonry 样式
+            stripMasonryStyle(card);
+
+            if (count > 0) {
+                card.classList.add('batared-pinned-card');
+                if (pw.length) {
+                    highlightPinKeywords(card, pw);
+                }
+                newPinItems.push({ card: card, count: count });
+            } else {
+                newNormalItems.push(card);
+            }
+        }
+
+        // 插入新卡片：置顶的在前，普通的在后
+        newPinItems.sort(function (a, b) { return b.count - a.count; });
+        var firstChild = container.firstChild;
+        for (var p = 0; p < newPinItems.length; p++) {
+            container.insertBefore(newPinItems[p].card, firstChild);
+        }
+        for (var n = 0; n < newNormalItems.length; n++) {
+            container.appendChild(newNormalItems[n]);
+        }
+    }
+
+    function highlightPinKeywords(card, pinWords) {
+        var textNodes = [];
+        var walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT, null, false);
+        var node;
+        while (node = walker.nextNode()) {
+            if (node.parentElement && !node.parentElement.classList.contains('batared-pin-highlight')) {
+                textNodes.push(node);
+            }
+        }
+        for (var i = 0; i < textNodes.length; i++) {
+            var textNode = textNodes[i];
+            var text = textNode.textContent;
+            var lowerText = text.toLowerCase();
+            var hasMatch = false;
+            for (var j = 0; j < pinWords.length; j++) {
+                if (lowerText.indexOf(pinWords[j]) >= 0) {
+                    hasMatch = true;
+                    break;
+                }
+            }
+            if (!hasMatch) {
+                continue;
+            }
+            var fragment = document.createDocumentFragment();
+            var remaining = text;
+            var lowerRemaining = lowerText;
+            while (remaining.length > 0) {
+                var earliestIndex = remaining.length;
+                var matchedWord = null;
+                for (var j = 0; j < pinWords.length; j++) {
+                    var idx = lowerRemaining.indexOf(pinWords[j]);
+                    if (idx >= 0 && idx < earliestIndex) {
+                        earliestIndex = idx;
+                        matchedWord = pinWords[j];
+                    }
+                }
+                if (!matchedWord) {
+                    fragment.appendChild(document.createTextNode(remaining));
+                    break;
+                }
+                if (earliestIndex > 0) {
+                    fragment.appendChild(document.createTextNode(remaining.substring(0, earliestIndex)));
+                }
+                var matchText = remaining.substring(earliestIndex, earliestIndex + matchedWord.length);
+                var span = document.createElement('span');
+                span.className = 'batared-pin-highlight';
+                span.textContent = matchText;
+                fragment.appendChild(span);
+                remaining = remaining.substring(earliestIndex + matchedWord.length);
+                lowerRemaining = lowerRemaining.substring(earliestIndex + matchedWord.length);
+            }
+            textNode.parentNode.replaceChild(fragment, textNode);
+        }
+    }
+
+    function clearPinHighlights(card) {
+        var highlights = card.querySelectorAll('.batared-pin-highlight');
+        for (var i = 0; i < highlights.length; i++) {
+            var span = highlights[i];
+            var parent = span.parentNode;
+            parent.replaceChild(document.createTextNode(span.textContent), span);
+            parent.normalize();
+        }
+    }
+
+
+
+    function highlightNotePageKeywords() {
+        if (!isNotePage()) {
+            return;
+        }
+        var pw = pinWords();
+        if (!pw.length) {
+            return;
+        }
+        var noteContainer = document.getElementById('noteContainer');
+        if (!noteContainer) {
+            return;
+        }
+        var contentSelectors = [
+            '#detail-title',
+            '#detail-desc',
+            '.note-content .title',
+            '.note-content .desc',
+            '.note-content #detail-title',
+            '[class*="note-title"]',
+            '[class*="note-desc"]'
+        ];
+        for (var i = 0; i < contentSelectors.length; i++) {
+            var elements = noteContainer.querySelectorAll(contentSelectors[i]);
+            for (var j = 0; j < elements.length; j++) {
+                var el = elements[j];
+                if (!el.classList.contains('batared-note-highlighted')) {
+                    highlightPinKeywords(el, pw);
+                    el.classList.add('batared-note-highlighted');
+                }
             }
         }
     }
@@ -247,56 +628,11 @@
             hidden[i].removeAttribute('data-batared-hidden');
             hidden[i].style.removeProperty('display');
         }
-    }
-
-    var allowCurrent = false;
-
-    function maybeBlockNote() {
-        if (!cfg.filterOn || allowCurrent || !isNotePage()) {
-            return;
+        var pinned = qa('.batared-pinned-card');
+        for (var j = 0; j < pinned.length; j++) {
+            pinned[j].classList.remove('batared-pinned-card');
+            clearPinHighlights(pinned[j]);
         }
-        var kw = words();
-        var au = authors();
-        if (!kw.length && !au.length) {
-            return;
-        }
-        var data = collectNote();
-        if (!data) {
-            return;
-        }
-        var body = (data.title || '') + ' ' + (data.desc || '');
-        var matched = hit(body, kw) || hit(data.author || '', au);
-        if (!matched) {
-            return;
-        }
-        if (document.getElementById('batared-block-mask')) {
-            return;
-        }
-        var mask = document.createElement('div');
-        mask.id = 'batared-block-mask';
-        mask.style.cssText = 'position:fixed;inset:0;z-index:2147483646;'
-            + 'background:rgba(18,18,20,.92);display:flex;flex-direction:column;'
-            + 'align-items:center;justify-content:center;gap:14px;padding:32px;'
-            + 'font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;';
-        var title = document.createElement('div');
-        title.textContent = '这篇笔记命中了屏蔽规则';
-        title.style.cssText = 'color:#fff;font-size:16px;font-weight:600;';
-        var desc = document.createElement('div');
-        desc.textContent = (data.title || '无标题');
-        desc.style.cssText = 'color:rgba(255,255,255,.62);font-size:13px;'
-            + 'max-width:76%;text-align:center;line-height:1.6;';
-        var button = document.createElement('button');
-        button.textContent = '仍然查看';
-        button.style.cssText = 'margin-top:6px;padding:10px 22px;border-radius:22px;border:none;'
-            + 'background:#ff2e4d;color:#fff;font-size:14px;';
-        button.onclick = function () {
-            allowCurrent = true;
-            mask.remove();
-        };
-        mask.appendChild(title);
-        mask.appendChild(desc);
-        mask.appendChild(button);
-        (document.body || document.documentElement).appendChild(mask);
     }
 
     /* ================= 长按倍速 ================= */
@@ -1044,6 +1380,7 @@
         lines.push('v' + window.__bataredBoostVersion + ' path=' + (location.pathname || ''));
         lines.push('cfg clean=' + (cfg.clean ? 1 : 0)
             + ' filter=' + (cfg.filterOn ? 1 : 0) + '/' + words().length + 'kw/' + authors().length + 'au'
+            + '/' + whitelistWords().length + 'wl/' + pinWords().length + 'pin/' + pinIPs().length + 'pinIP'
             + ' ads=' + (cfg.filterAds ? 1 : 0)
             + ' head=' + (cfg.hideHeader ? 1 : 0));
         var dom = [];
@@ -1112,15 +1449,14 @@
             if (location.href !== lastHref || !applied || force) {
                 lastHref = location.href;
                 applied = true;
-                allowCurrent = false;
                 applyStyle();
                 hideNoiseBlocks();
-                if (cfg.filterOn) {
-                    maybeBlockNote();
-                }
+                fixNoteWidth();
+                highlightNotePageKeywords();
             }
             applyStyle();
-            filterFeeds();
+            scheduleFilter();
+            fixNoteWidth();
         } catch (e) {
             log('tick error ' + String(e && e.message || e));
         }
@@ -1152,7 +1488,7 @@
 
     tick(true);
     /* 2.1.1：留一行启动痕迹，日志里能确认脚本到底有没有跑起来 */
-    log('init v2.1.6 ' + (location.pathname || '')
+    log('init v2.1.10 ' + (location.pathname || '')
         + ' clean=' + (cfg.clean ? 1 : 0)
         + ' filter=' + (cfg.filterOn ? 1 : 0)
         + ' cards=' + qa('section.note-item,.note-item').length

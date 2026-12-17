@@ -4177,11 +4177,20 @@
                         org.json.JSONObject config = new org.json.JSONObject();
                         config.put("clean", AppSettings.isCleanReadingEnabled(this));
                         String keywords = AppSettings.getFilterKeywords(this);
+                        String whitelist = AppSettings.getFilterWhitelist(this);
+                        String pinKeywords = AppSettings.getFilterPinKeywords(this);
+                        String pinIPs = AppSettings.getFilterPinIPs(this);
                         String authorsText = AppSettings.getFilterAuthors(this);
                         config.put("keywords", keywords);
+                        config.put("whitelist", whitelist);
+                        config.put("pinKeywords", pinKeywords);
+                        config.put("pinIPs", pinIPs);
                         config.put("authors", authorsText);
                         config.put("filterAds", AppSettings.isFilterAdsEnabled(this));
                         config.put("filterOn", !keywords.trim().isEmpty()
+                                || !whitelist.trim().isEmpty()
+                                || !pinKeywords.trim().isEmpty()
+                                || !pinIPs.trim().isEmpty()
                                 || !authorsText.trim().isEmpty()
                                 || AppSettings.isFilterAdsEnabled(this));
                         config.put("hideHeader", AppSettings.isHideWebHeader(this));
