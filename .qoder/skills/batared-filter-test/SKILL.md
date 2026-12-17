@@ -173,7 +173,7 @@ var result = simulateFilter(cards, [], [], ['上海'], {});
 assert(result.pinned.length === 2);
 ```
 
-#### 3.4 置顶排序（命中越多排越前）
+#### 3.4 置顶逻辑（命中即置顶，不排序）
 
 ```javascript
 var cards = [
@@ -182,10 +182,10 @@ var cards = [
     { id: '3', text: '北京旅游' }
 ];
 var result = simulateFilter(cards, [], [], ['上海', '不卡'], {});
-// 预期：pinned[0] = 上海不卡颜值高（命中 2 个），pinned[1] = 上海美食（命中 1 个）
-assert(result.pinned[0].card.text.includes('不卡'));
-assert(result.pinned[0].count === 2);
-assert(result.pinned[1].count === 1);
+// 预期：pinned = 2（上海美食、上海不卡颜值高），保持原有顺序
+assert(result.pinned.length === 2);
+assert(result.pinned[0].text.includes('上海美食'));
+assert(result.pinned[1].text.includes('不卡'));
 ```
 
 #### 3.5 增量处理
